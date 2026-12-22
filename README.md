@@ -15,7 +15,8 @@ reference. The data describes medicines. It is not medical advice. The prescribe
 - The search waits about 250 ms after typing stops and needs 2 or more letters. Search asks for 10 rows.
 - No bulk collection. The page never pages through the medicine list.
 - Errors. If search fails, the page says so and the doctor can try again. The error is logged.
-  The SDK waits and retries on `429` by itself (`max_retries`, default 2).
+  The SDK waits and retries on `429 rate_limited` by itself (`max_retries`, default 2). A used-up daily or
+  monthly limit is not retried.
 - API text is put on the page as text, never as HTML.
 
 ## Setup

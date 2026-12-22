@@ -16,7 +16,7 @@ def search(client, q):
     except OushodhError as error:
         log.warning("search failed (status %s, code %s)", error.status, error.code)
         return 502, {"error": "search is not available now"}
-    return 200, {"items": [{k: m.get(k) for k in ROW_FIELDS} for m in answer["items"]]}
+    return 200, {"items": [{**{k: m.get(k) for k in ROW_FIELDS}, "manufacturer": (m.get("manufacturer") or {}).get("name")} for m in answer["items"]]}
 
 
 def text(value, limit):
