@@ -5,7 +5,7 @@ from oushodh_clinic.cli import dispatch
 from oushodh_clinic.db import connect
 
 ITEM = {"id": "MED-1", "uuid": "u-1", "product_name": "Napa 500 mg Tablet", "generic_name": "Paracetamol",
-        "strength": "500 mg", "dosage_form": "Tablet", "manufacturer": "Beximco", "prices": {"unit": {"amount": 1}}}
+        "strength": "500 mg", "dosage_form": "Tablet", "manufacturer": {"id": 1, "name": "Beximco"}, "prices": {"unit": {"amount": 1}}}
 
 
 class FakeClient:
@@ -33,6 +33,7 @@ def test_search_limit_10_and_row_fields_only(db):
     client = FakeClient()
     status, body = dispatch(db, client, "GET", "/search?q=napa")
     assert status == 200 and client.calls == [("napa", 10)]
+    assert body["items"][0]["manufacturer"] == "Beximco"
     assert body["items"][0]["strength"] == "500 mg" and "prices" not in body["items"][0]
 
 
