@@ -1,72 +1,116 @@
-# Oushodh example: clinic prescribing
+# Oushodh starter: clinic prescribing (Python)
 
-This example is a small prescribing page for a clinic. The doctor types in a search box, picks one row (one brand in
-one strength and form), adds their own dose and directions, and saves. The server keeps the prescription in SQLite.
-A prescription line holds the medicine `uuid`, the product name as shown that day, and the doctor's words.
+A small prescription app in plain Python, without a web framework: the prescriber finds a medicine through the Oushodh
+API, writes the dose and the directions, and saves. The app lists medicines. The prescriber decides.
 
-This is an example, not production software. It has no login and no real patient data: use a made-up patient
-reference. The data describes medicines. It is not medical advice. The prescriber decides. The app only lists.
+## Start in 3 steps
 
-## Rules it shows
+You need [uv](https://docs.astral.sh/uv/). It finds Python 3.10 or newer, or downloads it.
 
-- The key stays on the server. It is read from `OUSHODH_API_KEY`. The page calls this server's `GET /search`, never the API.
-- Store IDs, not answers. A prescription is the clinic's own record, so it keeps the `uuid`, the `product_name` as
-  shown that day and the doctor's words. No generic, strength, price or monograph is saved.
-- The search waits about 250 ms after typing stops and needs 2 or more letters. Search asks for 10 rows.
-- No bulk collection. The page never pages through the medicine list.
-- Errors. If search fails, the page says so and the doctor can try again. The error is logged.
-  The SDK waits and retries on `429 rate_limited` by itself (`max_retries`, default 2). A used-up daily or
-  monthly limit is not retried.
-- API text is put on the page as text, never as HTML.
+1. Get the code and make your `.env` file.
 
-## Setup
+   ```sh
+   git clone https://github.com/oushodh/example-clinic-prescribing-python.git
+   cd example-clinic-prescribing-python
+   cp .env.example .env
+   ```
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. `uv run` installs the pinned packages the first time.
+2. Get a free key at https://app.oushodh.dev/keys and put it in `.env`, after `OUSHODH_API_KEY=`.
 
-```sh
-export OUSHODH_API_KEY=oush_...    # a free test key from https://app.oushodh.dev/sign-up
-# optional: export OUSHODH_BASE_URL=http://localhost:8789
-```
+3. Start the app, then open http://127.0.0.1:8080. The first start also installs the packages.
 
-| Variable | Meaning |
-|---|---|
-| `OUSHODH_API_KEY` | Your key. Required. Keep it on the server. |
-| `OUSHODH_BASE_URL` | Optional. Default `https://api.oushodh.dev`. |
-| `CLINIC_DB` | Optional. SQLite file. Default `clinic.db`. |
-| `PORT` | Optional. Default `8080`. |
+   ```sh
+   uv run --env-file .env clinic serve
+   ```
 
-`.env.example` lists them. The program does not read `.env` files: export the variables in your shell.
+The first start adds one prescription. Without a key the app still starts, and its pages say what to do.
 
-## Run
-
-```sh
-uv run clinic serve
-```
-
-Open http://127.0.0.1:8080/.
+## What you get
 
 | Route | What it does |
 |---|---|
-| `GET /` | The prescribing page. |
-| `GET /search?q=napa` | Oushodh search, limit 10, `q` at least 2 characters. |
-| `POST /prescriptions` | `{"patient_ref":"demo-001","lines":[{"uuid","product_name","dose","directions"}]}`. Returns `{"id"}`. |
-| `GET /prescriptions/:id` | The saved prescription as JSON. |
+| `GET /` | The form, with a search box, and the last 20 prescriptions. |
+| `POST /prescriptions` | Saves one: `{"patient_ref":"case 1","lines":[{"uuid":"...","product_name":"...","dose":"...","directions":"..."}]}`. |
+| `GET /prescriptions/1` | A page in a browser, with the medicine details read again each time. JSON for a program. |
+| `GET /search?q=napa` | Search for the box: 3 letters or more, 10 rows at most. |
+
+## How it works
+
+- **The SDK makes the calls.** The app uses `oushodh` (https://oushodh.dev/docs/sdks), with one client in `client.py`.
+- **The key stays on the server**, in `OUSHODH_API_KEY`. The browser talks to this server only.
+- **IDs are saved, answers are not.** A prescription is the clinic's own record, so each line keeps the medicine `uuid`,
+  the name as it was shown that day, and the prescriber's words. Nothing else from an answer is saved. When two records
+  were merged, the API answers with another `uuid`, and the app saves that one.
+- **Details are read live**, up to 10 medicines a call. Each medicine counts as one request. A field that is `null` is
+  left out.
+- **The app never shows, suggests or checks a dose.** It keeps the words that the prescriber typed.
+- **No real patient data.** The patient reference is free text. Use a case number, not a name.
+- **Errors.** Saving never calls the API. When the API cannot answer, the page shows the saved prescription. The log has
+  the status, the error code and the `X-Request-Id`.
+- **A page does not wait long.** By default the SDK tries again after a `5xx`, a network error or a `429 rate_limited`,
+  and waits the whole `Retry-After`, which can be a minute. A person is waiting for the page, so this app sets
+  `timeout=8.0` and `max_retries=0`: one try, then the saved prescription. A command that nobody waits for should keep the
+  retries on.
+- **Every value is escaped** before it goes into HTML, and a request that another site sends is refused.
+
+## Where to change things
+
+The files are in `src/oushodh_clinic/`.
+
+| I want to… | File |
+|---|---|
+| Change the timeout, the retries or the log | `client.py` |
+| Add a route, or change what the form checks | `routes.py` |
+| Add a column, or use another database | `db.py` |
+| Change a page | `pages.py` |
+| Change how a line is added and saved | `static/prescription.js` |
+| Change the search box | `static/medicine-search.js` |
+| Change the colours and the layout | `static/style.css` |
 
 ## Tests
 
 ```sh
-uv run pytest
+uv run pytest                  # no network and no key: a fake stands in for the API
+uvx ruff@0.17.4 check          # style, and common mistakes
 ```
 
-The tests use a fake client in place of the SDK. They need no network and no key.
+## Put it online
+
+Set these variables on the server:
+
+| Variable | Meaning |
+|---|---|
+| `OUSHODH_API_KEY` | Required. Use the key of a production app for live traffic. |
+| `CLINIC_DB` | The SQLite file, on a disk that is kept when the app restarts. Default `clinic.db` in this folder. |
+| `PORT` | Optional. Default `8080`. |
+| `HOST` | Optional. Default `127.0.0.1`, for a proxy on the same machine. Use `0.0.0.0` when the proxy is on another one. |
+| `OUSHODH_BASE_URL` | Optional. Default `https://api.oushodh.dev`. |
+
+Then run:
+
+```sh
+uv run --frozen --no-dev clinic serve
+```
+
+Three things to do first:
+
+- This starter has no sign-in. Put your own in front of the whole app, or anyone can read every prescription.
+- `/search` spends your requests. Limit how often one visitor can call it.
+- It uses Python's own `http.server`, which Python does not recommend for production. Keep it behind an HTTPS proxy that
+  passes the `Host` header on (the check on `POST` compares it with `Origin`), or call `dispatch()` in `routes.py` from the
+  web framework you use.
+
+## Limits
+
+- How many requests a plan has: https://oushodh.dev/docs/rate-limits
+- What you may store: https://oushodh.dev/docs/what-you-may-store
 
 ## Links
 
+- This example: https://oushodh.dev/docs/integration/prescribing
 - Integration guide: https://oushodh.dev/docs/integration
-- Prescribing: https://oushodh.dev/docs/integration/prescribing
+- The SDK: https://oushodh.dev/docs/sdks
+- Error codes: https://oushodh.dev/docs/errors
 - Terms of use: https://oushodh.dev/terms-of-use
-- The SDK: https://github.com/oushodh/oushodh-python
 
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+Not medical advice: the data describes medicines.
